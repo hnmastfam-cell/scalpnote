@@ -6,7 +6,7 @@ on:
     - cron: '30 21 * * *'   # 毎日 6:30 JST にデータ更新
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 concurrency:
@@ -15,6 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,8 +24,13 @@ jobs:
         with: { python-version: '3.12' }
       - run: npm ci
       - name: 指標とドル円データを集める
+        run: python data_pipeline/fetch_data.py || echo "::warning::data fetch failed"
+      - name: 集めた日付とキャッシュを保存
         run: |
-          if [ -f data_pipeline/fetch_data.py ]; then python data_pipeline/fetch_data.py || echo "data fetch failed, keep sample"; fi
+          git config user.name "scalpnote-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/release_dates.json data/moves_cache.json
+          git diff --cached --quiet || (git commit -m "データ更新 [skip ci]" && git push)
       - run: npm run build:web
         env: { EXPO_NO_TELEMETRY: '1' }
       - uses: actions/upload-pages-artifact@v3

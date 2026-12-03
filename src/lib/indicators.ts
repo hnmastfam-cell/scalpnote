@@ -6,10 +6,10 @@
 
 export type Release = {
   time: number; // JST wall-clock ms
-  forecast: number;
-  actual: number;
+  forecast?: number;
+  actual?: number;
   /** 予想との差を標準化した値（+は米ドル高要因） */
-  surprise: number;
+  surprise?: number;
   move1: number; // 発表1分後のドル円変動 pips（+は上昇）
   move5: number;
   move15: number;
@@ -23,6 +23,8 @@ export type Indicator = {
   unit: string;
   history: Release[]; // 古い順
   next: number[]; // 今後の発表予定 JST ms
+  /** 発表時刻が決まっていない指標（日銀など）は、値動きが最大の分を発表時刻とみなしている */
+  approxTime?: boolean;
 };
 
 export type DataInfo = { sample: boolean; updated: string | null };
@@ -206,14 +208,14 @@ export type IndicatorStats = {
   max1: number;
   upRate: number; // 1分後に上昇した割合
   over20: number; // 1分で20pips以上動いた割合
-  followRate: number; // サプライズの方向に動いた割合（1分後）
+  followRate: number | null; // サプライズの方向に動いた割合（1分後）。予想データがなければnull
 };
 
 export function statsOf(ind: Indicator): IndicatorStats {
   const h = ind.history;
   const n = h.length || 1;
   const avg = (f: (x: Release) => number) => h.reduce((a, x) => a + Math.abs(f(x)), 0) / n;
-  const withSurprise = h.filter((x) => Math.abs(x.surprise) > 0.2);
+  const withSurprise = h.filter((x) => x.surprise !== undefined && Math.abs(x.surprise) > 0.2);
   return {
     n: h.length,
     avgAbs1: avg((x) => x.move1),
@@ -222,9 +224,9 @@ export function statsOf(ind: Indicator): IndicatorStats {
     max1: Math.max(0, ...h.map((x) => Math.abs(x.move1))),
     upRate: h.filter((x) => x.move1 > 0).length / n,
     over20: h.filter((x) => Math.abs(x.move1) >= 20).length / n,
-    followRate:
-      withSurprise.filter((x) => Math.sign(x.move1) === Math.sign(x.surprise)).length /
-      (withSurprise.length || 1),
+    followRate: withSurprise.length
+      ? withSurprise.filter((x) => Math.sign(x.move1) === Math.sign(x.surprise!)).length / withSurprise.length
+      : null,
   };
 }
 

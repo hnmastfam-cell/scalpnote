@@ -59,6 +59,31 @@ export default function IndicatorsScreen() {
           </Pressable>
         );
       })}
+      {upcoming.length === 0 && <Sub>今週の重要指標の予定はありません。</Sub>}
+      <View style={{ height: 8 }} />
+      <H>指標ごとの過去の値動き</H>
+      {indicators.map((ind) => {
+        const s = statsOf(ind);
+        return (
+          <Pressable key={ind.id} onPress={() => setSel(ind)}>
+            <Card style={st.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={st.name} numberOfLines={2}>
+                  {flag(ind.country)} {ind.name}
+                </Text>
+                <Text style={st.meta}>
+                  <Text style={{ color: C.warn }}>{stars(ind.importance)}</Text>　過去{s.n}回・最大{Math.round(s.max1)}pips
+                </Text>
+              </View>
+              <View style={st.avgBox}>
+                <Text style={st.avgLabel}>1分後の平均</Text>
+                <Text style={st.avg}>{Math.round(s.avgAbs1)}</Text>
+                <Text style={st.avgLabel}>pips</Text>
+              </View>
+            </Card>
+          </Pressable>
+        );
+      })}
       <Sub>タップすると、過去の発表で何pips動いたかの統計が見られます。表示は過去の事実のみで、今後の値動きを予想・推奨するものではありません。</Sub>
     </ScrollView>
   );
@@ -83,7 +108,7 @@ function Detail({ ind, onBack }: { ind: Indicator; onBack: () => void }) {
         {flag(ind.country)} {ind.name}
       </H>
       <Sub>
-        重要度 {stars(ind.importance)}　次回 {ind.next[0] ? fmtDateTime(ind.next[0]) : '未定'}
+        重要度 {stars(ind.importance)}　次回 {ind.next[0] ? fmtDateTime(ind.next[0]) : '今週の予定なし'}
       </Sub>
 
       <Card style={{ marginTop: 12 }}>
@@ -96,8 +121,15 @@ function Detail({ ind, onBack }: { ind: Indicator; onBack: () => void }) {
           <Stat label="20pips超え" value={pct(s.over20)} />
           <Stat label="上昇した回" value={pct(s.upRate)} />
         </View>
+        {s.followRate !== null && (
+          <Sub style={{ marginTop: 8 }}>
+            結果が予想からずれたとき、そのずれの方向（米ドル高要因なら上）に1分で動いた割合：{pct(s.followRate)}
+          </Sub>
+        )}
         <Sub style={{ marginTop: 8 }}>
-          結果が予想からずれたとき、そのずれの方向（米ドル高要因なら上）に1分で動いた割合：{pct(s.followRate)}
+          {ind.approxTime
+            ? '※発表時刻が決まっていないため、発表日の11:30〜14:00で一番大きく動いた1分を発表時刻とみなしています。'
+            : '※発表直前の値から、1分後・5分後・15分後の終値までの変動です（Bid）。'}
         </Sub>
       </Card>
 
@@ -126,7 +158,7 @@ function Detail({ ind, onBack }: { ind: Indicator; onBack: () => void }) {
           <BarRow
             key={h.time}
             label={fmtDate(h.time)}
-            sub={`予想${h.forecast}${ind.unit} → ${h.actual}${ind.unit}`}
+            sub={h.forecast !== undefined ? `予想${h.forecast}${ind.unit} → ${h.actual}${ind.unit}` : fmtTime(h.time)}
             value={h[span]}
             max={max}
             right={`${fmtSigned(h[span])}pips`}
