@@ -29,14 +29,14 @@ def log(*a):
     print(*a, file=sys.stderr, flush=True)
 
 
-def get(url: str, timeout: int = 60, tries: int = 3) -> bytes | None:
+def get(url: str, timeout: int = 60, tries: int = 4) -> bytes | None:
     for k in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
                 return r.read()
         except Exception as e:  # noqa: BLE001
             log("retry", k + 1, url, e)
-            time.sleep(3 + 5 * k)
+            time.sleep(5 + 10 * k)
     return None
 
 
@@ -61,7 +61,7 @@ def candles(day: dt.date):
     return rows
 
 
-def prefetch(days: list[dt.date], workers: int = 8):
+def prefetch(days: list[dt.date], workers: int = 3):
     """必要な日の1分足をまとめて並列に取ってくる"""
     from concurrent.futures import ThreadPoolExecutor
     todo = sorted({d for d in days if d not in _day_cache})
@@ -157,28 +157,23 @@ def fomc_dates() -> list[dt.date]:
 
 
 def boj_dates() -> list[dt.date]:
-    """日銀 金融政策決定会合の最終日（公表日）"""
+    """日銀 金融政策決定会合の最終日（公表日）。今年・来年のページと過去のページから読む"""
     out: list[dt.date] = []
-    pages = ["https://www.boj.or.jp/mopo/mpmsche_minu/index.htm"]
-    this = dt.date.today().year
-    pages += [f"https://www.boj.or.jp/mopo/mpmsche_minu/past/index.htm"]
-    for p in pages:
+    for p in ["https://www.boj.or.jp/mopo/mpmsche_minu/index.htm", "https://www.boj.or.jp/mopo/mpmsche_minu/past.htm"]:
         b = get(p)
         if not b:
             continue
         s = b.decode("utf-8", "replace")
-        # 例: 2025年12月18日（木）・19日（金）
-        for m in re.finditer(r"(20\d{2})年(\d{1,2})月(\d{1,2})日[（(][^）)]+[）)](?:・(?:(\d{1,2})月)?(\d{1,2})日)?", s):
-            y, mo, d1, mo2, d2 = m.groups()
-            y, mo = int(y), int(mo)
-            day = int(d2) if d2 else int(d1)
-            mon = int(mo2) if mo2 else mo
-            try:
-                d = dt.date(y, mon, day)
-            except ValueError:
+        for sec in re.finditer(r"表[\s\u3000]*(\d{4})年(.*?)(?=表[\s\u3000]*\d{4}年|$)", s, re.S):
+            year = int(sec.group(1))
+            if year < dt.date.today().year - YEARS_BACK - 1:
                 continue
-            if this - YEARS_BACK - 1 <= y <= this + 1:
-                out.append(d)
+            for m in re.finditer(r"<tr>\s*<td>(?:<a[^>]*>)?\s*(\d{1,2})月\s*(\d{1,2})日[（(].[）)](?:・(?:(\d{1,2})月\s*)?(\d{1,2})日)?", sec.group(2)):
+                mo, d1, mo2, d2 = m.groups()
+                try:
+                    out.append(dt.date(year, int(mo2 or mo), int(d2 or d1)))
+                except ValueError:
+                    pass
     return sorted(set(out))
 
 
@@ -253,7 +248,7 @@ def main():
     cache = {}
     if os.path.exists(CACHE_FILE):
         with open(CACHE_FILE, encoding="utf-8") as f:
-            cache = json.load(f)
+            cache = {k: v for k, v in json.load(f).items() if v is not None}
     # 今週すでに発表された指標の日付を記録に追加（来月以降も自動で増えていく）
     changed = False
     for iid, (cur, titles) in FF_MAP.items():
@@ -313,8 +308,9 @@ def main():
                 t = et_time(d, *hm)
             mv = moves(t) if t else None
             if mv is None:
-                # データが取れなかった日は、1週間以上前なら「なし」と記録して次回は飛ばす
-                if (now.date() - d).days > 7:
+                # 1分足は取れたのに発表時刻の足が無い日（祝日など）だけ「なし」と記録する。通信エラーは次回やり直す
+                fetched = t is not None and _day_cache.get(t.date()) is not None
+                if fetched and (now.date() - d).days > 7:
                     cache[key] = None
                 continue
             h = {"time": jst_ms(t), "move1": mv[0], "move5": mv[1], "move15": mv[2]}
