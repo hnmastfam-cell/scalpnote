@@ -1,0 +1,40 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '30 21 * * *'   # 毎日 6:30 JST にデータ更新
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: npm ci
+      - name: 指標とドル円データを集める
+        run: |
+          if [ -f data_pipeline/fetch_data.py ]; then python data_pipeline/fetch_data.py || echo "data fetch failed, keep sample"; fi
+      - run: npm run build:web
+        env: { EXPO_NO_TELEMETRY: '1' }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

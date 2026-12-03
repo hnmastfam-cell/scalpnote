@@ -1,0 +1,17 @@
+{
+  "name": "スキャルノート｜ドル円の指標pipsとトレード分析",
+  "short_name": "スキャルノート",
+  "description": "経済指標でドル円が何pips動いたか、スキャルピングの記録・分析、メンタル管理、ロット計算ができる無料アプリ",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0E1420",
+  "theme_color": "#0E1420",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
