@@ -24,13 +24,13 @@ jobs:
         with: { python-version: '3.12' }
       - run: npm ci
       - name: 指標とドル円データを集める
-        run: python data_pipeline/fetch_data.py || echo "::warning::data fetch failed"
+        run: timeout 40m python data_pipeline/fetch_data.py || echo "::warning::data fetch failed"
       - name: 集めた日付とキャッシュを保存
         run: |
           git config user.name "scalpnote-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/release_dates.json data/moves_cache.json
-          git diff --cached --quiet || (git commit -m "データ更新 [skip ci]" && git push)
+          git diff --cached --quiet || (git commit -m "データ更新 [skip ci]" && git pull --rebase -q && git push)
       - run: npm run build:web
         env: { EXPO_NO_TELEMETRY: '1' }
       - uses: actions/upload-pages-artifact@v3

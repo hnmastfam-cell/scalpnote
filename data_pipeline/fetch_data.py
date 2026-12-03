@@ -29,7 +29,7 @@ def log(*a):
     print(*a, file=sys.stderr, flush=True)
 
 
-def get(url: str, timeout: int = 90, tries: int = 3) -> bytes | None:
+def get(url: str, timeout: int = 60, tries: int = 3) -> bytes | None:
     for k in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
@@ -59,6 +59,15 @@ def candles(day: dt.date):
             log("decode fail", day, e)
     _day_cache[day] = rows
     return rows
+
+
+def prefetch(days: list[dt.date], workers: int = 8):
+    """必要な日の1分足をまとめて並列に取ってくる"""
+    from concurrent.futures import ThreadPoolExecutor
+    todo = sorted({d for d in days if d not in _day_cache})
+    log("prefetch days", len(todo))
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(candles, todo))
 
 
 def price_at(t: dt.datetime, field: str):
@@ -279,6 +288,17 @@ def main():
             days = ism_dates(start, end)
         log(iid, "dates", len(days), days[-3:])
 
+        need = []
+        for d in days:
+            if f"{iid}|{d.isoformat()}" in cache:
+                continue
+            if how == "boj":
+                need.append((dt.datetime.combine(d, dt.time(11, 30), JST).astimezone(UTC)).date())
+            else:
+                u = et_time(d, *hm)
+                need += [u.date(), (u + dt.timedelta(minutes=15)).date()]
+        prefetch(need)
+
         hist = []
         for d in days:
             key = f"{iid}|{d.isoformat()}"
@@ -327,6 +347,8 @@ def main():
         nxt = sorted(set(nxt))[:4]
 
         log(iid, "history", len(hist), "next", len(nxt))
+        with open(CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False, indent=0, sort_keys=True)
         if len(hist) >= 6:
             result.append({"id": iid, "name": name, "country": country, "importance": imp, "unit": unit,
                            "history": hist, "next": nxt, "approxTime": how == "boj"})
